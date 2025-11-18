@@ -1,0 +1,104 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Ollama Medical Chat</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body>
+    <div class="container">
+        <h1>💬 Medical Assistant</h1>
+        <form id="promptForm">
+            <textarea name="prompt" id="prompt" placeholder="Ask something medical..."></textarea>
+            <button type="submit">Send</button>
+        </form>
+
+        <div id="chatHistory" class="chat-history"></div>
+
+<!-- Back/return button (Initially hidden) -->
+       <button id="backButton">🔄 Ask Another Question</button> 
+    </div>
+
+    <!-- ✅ Load Showdown before your script -->
+    <script src="https://cdn.jsdelivr.net/npm/showdown@2.1.0/dist/showdown.min.js"></script>
+
+    <script>
+        document.addEventListener("DOMContentLoaded", () => {
+            const form = document.getElementById('promptForm');
+            const promptInput = document.getElementById('prompt');
+            const chatHistory = document.getElementById('chatHistory');
+            const backButton = document.getElementById('backButton');
+        
+            const converter = new showdown.Converter({
+                tables: true,
+                simplifiedAutoLink: true,
+                strikethrough: true,
+                tasklists: true
+            });
+        
+            form.addEventListener('submit', async (e) => {
+                e.preventDefault();
+        
+                const prompt = promptInput.value.trim();
+                if (!prompt) return;
+        
+                backButton.style.display = "none";
+        
+                // --- 1. Add user message to chat ---
+                const userMsg = document.createElement("div");
+                userMsg.className = "user-msg";
+                userMsg.textContent = "Q: " + prompt;
+                chatHistory.appendChild(userMsg);
+        
+                // --- 2. Create AI message container ---
+                const aiMsg = document.createElement("div");
+                aiMsg.className = "ai-msg";
+                aiMsg.innerHTML = "<em>Thinking...</em>";
+                chatHistory.appendChild(aiMsg);
+                
+                // Auto scroll
+                chatHistory.scrollTop = chatHistory.scrollHeight;
+        
+                // Prepare for backend
+                const formData = new FormData();
+                formData.append("prompt", prompt);
+        
+                const response = await fetch('/ask', { method: 'POST', body: formData });
+        
+                const reader = response.body.getReader();
+                const decoder = new TextDecoder();
+                let text = '';
+        
+                aiMsg.innerHTML = ""; // clear "Thinking..."
+        
+                while (true) {
+                    const { done, value } = await reader.read();
+                    if (done) break;
+        
+                    const chunk = decoder.decode(value, { stream: true });
+                    text += chunk;
+        
+                    // Convert markdown to HTML
+                    aiMsg.innerHTML = converter.makeHtml("A: " + text);
+        
+                    // scroll as text streams
+                    chatHistory.scrollTop = chatHistory.scrollHeight;
+                }
+        
+                // Show "Ask Another Question"
+                backButton.style.display = "block";
+        
+                // Clear input
+                promptInput.value = "";
+            });
+        
+            // Back button reset
+            backButton.addEventListener('click', () => {
+                promptInput.value = "";
+                backButton.style.display = "none";
+            });
+        });
+        </script>        
+</body>
+</html>
